@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "markov-market-gwzs"
+version = "0.1.0"
+description = "Three-state Markov chain model of the stock market (Python and Numba), from the Scientific Computing class at Milano-Bicocca"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "Guillermo Wenceslao Zarate Segura" }]
+dependencies = ["numpy", "numba"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+markov-market = "markov_market.core:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,236 @@
+L08 - Code development: pytest, pip, cprofile
+Final exercises Q1 and Q2
+Guillermo Wenceslao Zarate Segura (GitHub: wences999)
+=====================================================================
+
+Folder layout (~/Documents/resuelto/L08_pytest_pip_cprofile/):
+
+  q1_markov_market/            Q1: pip-installable package
+      pyproject.toml           package metadata (setuptools)
+      README.md
+      src/markov_market/       the module (__init__.py, core.py)
+      tests/test_markov_market.py
+  q2_game_of_life/             Q2: unit tests + GitHub Action
+      game_of_life.py          code under test
+      test_game_of_life.py     unit tests
+      requirements.txt
+      .github/workflows/tests.yml
+      README.md
+  L08_pytest_pip_cprofile_solved_Guillermo_Zarate.ipynb
+                               notebook that installs Q1 and runs both test suites
+
+
+=====================================================================
+Q1: I love pip
+=====================================================================
+
+Statement
+---------
+Take a piece of python code you wrote, turn it into a module, install it
+locally, and deploy it on pypi (only using the test-pypi server!).
+
+Code chosen
+-----------
+My solution of L07 Q1, "The stock market": a three-state Markov chain
+(Bull, Bear, Recession) simulated with pure Python and with Numba. The
+functions of the notebook (simulate_python, simulate_numba,
+calculate_fractions, and the stationary distribution) were moved, unchanged
+in their logic, into the module markov_market. Nothing in it is unpublished
+research, so it is safe to put on a public server.
+
+Package
+-------
+  Distribution name (pip):  markov-market-gwzs     (free on TestPyPI, checked)
+  Import name (python):     markov_market
+  Version:                  0.1.0
+  Dependencies:             numpy, numba
+  Command-line script:      markov-market
+
+Public functions:
+  P, STATES                       transition matrix and state names
+  cumulative_matrix(P)            row-wise cumulative probabilities
+  simulate_python(start, draws, cdf)
+  simulate_numba(start, draws, cdf)
+  calculate_fractions(path)       fraction of days in each state
+  stationary_distribution(P)      solves pi P = pi, sum(pi) = 1
+  simulate(n_days, seed, P)       random start + Numba simulation
+
+Step 1 - Install it locally
+---------------------------
+  cd ~/Documents/resuelto/L08_pytest_pip_cprofile/q1_markov_market
+  pip install ".[test]"          # or: pip install -e ".[test]" for development
+
+Check that it works from any folder:
+
+  cd ~
+  python -c "import markov_market as mm; print(mm.__version__)"
+  markov-market
+
+Result (already verified):
+
+  State             Simulated      Theory
+  Bull                62.510%     62.500%
+  Bear                31.233%     31.250%
+  Recession            6.257%      6.250%
+
+Step 2 - Run the tests
+----------------------
+  cd ~/Documents/resuelto/L08_pytest_pip_cprofile/q1_markov_market
+  pytest -v
+
+7 tests (already verified: 7 passed):
+  - each row of P sums to 1
+  - the cumulative matrix ends at 1 and is non-decreasing
+  - Python and Numba give identical paths for the same random numbers
+  - a short path computed by hand ([0, 1, 0, 2])
+  - the fractions sum to 1
+  - the stationary distribution satisfies pi P = pi
+  - a 1,000,000-day simulation agrees with the theory within 1 %
+
+Step 3 - Build the distribution files
+-------------------------------------
+  pip install build twine
+  python -m build                 # creates dist/*.tar.gz and dist/*.whl
+  twine check dist/*              # already verified: PASSED
+
+Step 4 - Deploy on TestPyPI (done by me, needs my account)
+----------------------------------------------------------
+  a) Create an account at https://test.pypi.org/account/register/
+     (TestPyPI is separate from the real PyPI) and enable 2FA.
+  b) Account settings -> API tokens -> "Add API token", scope
+     "Entire account" (the project does not exist yet). Copy the token
+     (it starts with "pypi-"); it is shown only once.
+  c) Upload:
+       twine upload --repository testpypi dist/*
+     username: __token__
+     password: the token
+  d) The package page will be
+       https://test.pypi.org/project/markov-market-gwzs/
+
+Step 5 - Install it back from TestPyPI
+--------------------------------------
+In a clean environment:
+
+  python -m venv /tmp/test_env
+  source /tmp/test_env/bin/activate
+  pip install -i https://test.pypi.org/simple/ \
+      --extra-index-url https://pypi.org/simple/ markov-market-gwzs
+  markov-market
+
+(--extra-index-url is needed because numpy and numba are not on TestPyPI.)
+
+To upload a new version later, change "version" in pyproject.toml
+(e.g. 0.1.1), delete dist/, and repeat Steps 3 and 4. TestPyPI never
+accepts the same version number twice.
+
+
+=====================================================================
+Q2: My own test
+=====================================================================
+
+Statement
+---------
+Pick a piece of python code, implement a unit test, put it under git,
+write a GitHub Action that runs the tests at every commit, and set the
+GitHub options so that code cannot be committed if the tests fail.
+
+Code chosen
+-----------
+My solution of L03 Q8, "Game of Life visualization". The update rule of
+the loop (sliding_window_view + neighbour count) was moved into the
+function life_step(board), so that it can be tested without the animation.
+
+Unit tests (test_game_of_life.py), already verified: 6 passed
+  - an empty board stays empty
+  - a single live cell dies (underpopulation)
+  - the 2x2 block is a still life
+  - the blinker oscillates with period 2
+  - the glider moves one cell diagonally every 4 generations
+  - the board shape is kept and the input board is not modified
+
+I also checked that the tests catch a real bug: if the survival rule
+(neighbors == 2) & (board == 1) is replaced by (neighbors == 2), three
+tests fail. This is exactly what the GitHub Action is meant to catch.
+
+Step 1 - Put it under git
+-------------------------
+  cd ~/Documents/resuelto/L08_pytest_pip_cprofile/q2_game_of_life
+  git init -b main
+  git add .
+  git commit -m "Game of Life with unit tests and GitHub Action"
+
+Step 2 - Create the GitHub repository and push
+----------------------------------------------
+  gh repo create wences999/game-of-life-tests --public --source=. --push
+
+Step 3 - The GitHub Action
+--------------------------
+File .github/workflows/tests.yml (runs on every push and every pull request):
+
+  name: tests
+  on:
+    push:
+    pull_request:
+  jobs:
+    tests:
+      runs-on: ubuntu-latest
+      steps:
+        - uses: actions/checkout@v4
+        - uses: actions/setup-python@v5
+          with:
+            python-version: "3.12"
+        - name: Install dependencies
+          run: pip install -r requirements.txt
+        - name: Run the unit tests
+          run: pytest -v
+
+After the push, the "Actions" tab of the repository shows the run; a green
+tick means all tests passed, a red cross means at least one failed.
+
+Step 4 - Block code that breaks the tests (GitHub settings)
+-----------------------------------------------------------
+Git cannot stop a commit on my own computer, but GitHub can stop a change
+from entering the main branch. The usual setup in large collaborations is:
+nobody pushes directly to main; every change goes through a pull request,
+and the pull request can be merged only if the "tests" check is green.
+
+On github.com, in the repository:
+
+  1. Settings -> Rules -> Rulesets -> New ruleset -> New branch ruleset.
+  2. Ruleset name: protect-main.   Enforcement status: Active.
+  3. Bypass list: leave it empty (so the rule applies to me too).
+  4. Target branches: Add target -> Include default branch (main).
+  5. Tick:
+       - Restrict deletions
+       - Block force pushes
+       - Require a pull request before merging
+         (required approvals: 0, since I am the only author)
+       - Require status checks to pass
+           -> Add checks -> type "tests" and select it
+              (it appears after the Action has run at least once)
+           -> tick "Require branches to be up to date before merging"
+  6. Create.
+
+(Older interface, same result: Settings -> Branches -> Add branch
+protection rule -> Branch name pattern "main" -> "Require a pull request
+before merging" + "Require status checks to pass before merging" with the
+"tests" check + "Do not allow bypassing the above settings".)
+
+Note: rulesets are enforced for free on public repositories; on a private
+repository they need a paid plan.
+
+Step 5 - Show that it works
+---------------------------
+  a) A direct push to main is now rejected:
+       git push origin main   ->  "push declined due to repository rule violations"
+  b) A change that breaks the code is blocked:
+       git switch -c break-survival-rule
+       (edit game_of_life.py: replace "(neighbors == 2) & (board == 1)"
+        with "(neighbors == 2)")
+       git commit -am "Break the survival rule"
+       git push -u origin break-survival-rule
+       gh pr create --fill
+     The Action fails (3 tests) and the "Merge" button stays disabled.
+  c) A correct change passes:
+       on another branch make a harmless change (e.g. edit the README),
+       open a pull request, the check turns green, and the merge is allowed.
